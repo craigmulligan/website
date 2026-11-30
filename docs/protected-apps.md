@@ -4,7 +4,8 @@ See [Habit tracker](habits.md) for local demo and D1 setup instructions.
 
 Cloudflare Access controls sign-in at `craigmulligan.com/p` and its child paths.
 `functions/p/_middleware.js` verifies the Access token before it serves a protected
-page. It checks the signature, issuer, application audience, and expiration.
+page. It checks the signature, issuer, application audience, expiration, and user
+subject. The verified subject identifies the owner of each user's habit data.
 Requests without a valid token receive HTTP 403, including requests through
 `website-4gi.pages.dev` and new preview deployment URLs.
 

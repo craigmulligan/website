@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { after, mock, test } from "node:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { onRequest } from "../functions/p/_middleware.js";
+import { handleHabitsRequest } from "../lib/habits-api.js";
+import { openDatabase } from "../scripts/sqlite-d1.js";
 
 const issuer = "https://craigmulligan.cloudflareaccess.com";
 const audience = "3449fecec25a2b6c0904b411c59f4bf7e14fd717cf123e3b28b81cd8c32f5e65";
@@ -28,7 +30,9 @@ async function sign(overrides = {}, key = privateKey) {
 
 async function request(token, url = "https://website-4gi.pages.dev/p/") {
   let served = false;
+  const data = {};
   const response = await onRequest({
+    data,
     request: new Request(url, {
       headers: token ? { "Cf-Access-Jwt-Assertion": token } : {},
     }),
@@ -39,7 +43,7 @@ async function request(token, url = "https://website-4gi.pages.dev/p/") {
       });
     },
   });
-  return { response, served };
+  return { response, served, data };
 }
 
 async function assertDenied(token, url) {
@@ -77,8 +81,9 @@ test("denies access when signing keys cannot be retrieved", async () => {
 });
 
 test("serves the original response for a valid Access token", async () => {
-  const { response, served } = await request(await sign());
+  const { response, served, data } = await request(await sign());
   assert.equal(served, true);
+  assert.equal(data.accessUserId, "test-user");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Type"), "text/html");
   assert.equal(response.headers.get("Cache-Control"), "no-store");
@@ -100,6 +105,42 @@ test("denies incorrect or missing issuer, audience, and expiration", async () =>
   ]) {
     await assertDenied(await sign(claims));
   }
+});
+
+test("requires a non-empty verified user subject", async () => {
+  for (const sub of [undefined, null, "", "   ", 42]) await assertDenied(await sign({ sub }));
+});
+
+test("verified token subjects isolate API users end to end", async (t) => {
+  const db = openDatabase();
+  t.after(() => db.close());
+  const tokens = { alice: await sign({ sub: "alice" }), bob: await sign({ sub: "bob" }) };
+  async function call(user, method = "GET", path = "", body) {
+    const context = {
+      data: {},
+      env: { HABITS_DB: db },
+      request: new Request(`https://craigmulligan.com/p/api/habits${path}`, {
+        method,
+        headers: {
+          Origin: "https://craigmulligan.com",
+          "Content-Type": "application/json",
+          "Cf-Access-Jwt-Assertion": tokens[user],
+          "Cf-Access-Authenticated-User-Email": "alice@example.com",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+    };
+    return onRequest({ ...context, next: () => handleHabitsRequest(context) });
+  }
+  const response = await call("alice", "POST", "", {
+    name: "Private habit", period: "day", target: 1, date: "2025-01-01", owner_id: "bob",
+  });
+  assert.equal(response.status, 201);
+  const { id } = await response.json();
+  assert.equal((await (await call("alice")).json()).habits[0].id, id);
+  assert.deepEqual(await (await call("bob")).json(), { habits: [], entries: [] });
+  assert.equal((await call("bob", "POST", `/${id}/events`, { id: crypto.randomUUID(), date: "2025-01-02" })).status, 404);
+  assert.equal((await call("bob", "DELETE", `/${id}`)).status, 404);
 });
 
 test("denies forged signatures", async () => {

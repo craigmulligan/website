@@ -17,17 +17,19 @@ const databasePath = resolve(root, process.env.HABITS_LOCAL_DB || ".local/habits
 const fresh = !existsSync(databasePath);
 await mkdir(dirname(databasePath), { recursive: true });
 const db = openDatabase(databasePath);
+// This identity is fixed by the local server, never taken from a request header.
+const localUserId = process.env.HABITS_LOCAL_USER || "local-demo-user";
 
 if (fresh && process.argv.includes("--seed")) {
   const today = localToday();
   const first = shiftDay(today, -65);
   for (const [name, period, target] of [["Read", "day", 1], ["Move", "week", 3], ["Call home", "month", 2]]) {
     const id = crypto.randomUUID();
-    await db.prepare("INSERT INTO habits (id, name, period, target, created_on) VALUES (?, ?, ?, ?, ?)")
-      .bind(id, name, period, target, first).run();
+    await db.prepare("INSERT INTO user_habits (id, owner_id, name, period, target, created_on) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(id, localUserId, name, period, target, first).run();
     for (let offset = -65; offset < 0; offset++) {
       const include = period === "day" ? offset % 11 !== 0 : period === "week" ? offset % 2 === 0 : offset % 12 === 0;
-      if (include) await db.prepare("INSERT INTO habit_events (id, habit_id, date) VALUES (?, ?, ?)")
+      if (include) await db.prepare("INSERT INTO user_habit_events (id, habit_id, date) VALUES (?, ?, ?)")
         .bind(crypto.randomUUID(), id, shiftDay(today, offset)).run();
     }
   }
@@ -58,7 +60,7 @@ const server = createServer(async (incoming, outgoing) => {
         headers: incoming.headers,
         body: ["GET", "HEAD"].includes(incoming.method) ? undefined : Buffer.concat(chunks),
       });
-      response = await handleHabitsRequest({ request, env: { HABITS_DB: db } });
+      response = await handleHabitsRequest({ request, env: { HABITS_DB: db }, data: { accessUserId: localUserId } });
     } else if (["/", "/habits", "/habits/"].includes(url.pathname)) {
       response = new Response(null, { status: 302, headers: { Location: `/p/habits/${url.search}` } });
     } else if (!["GET", "HEAD"].includes(incoming.method)) {
@@ -82,6 +84,7 @@ const server = createServer(async (incoming, outgoing) => {
 server.listen(port, "127.0.0.1", () => {
   console.log(`Habit demo: ${origin}/habits`);
   console.log(`Local database: ${databasePath}`);
+  console.log(`Local user: ${localUserId}`);
   console.log("Login is disabled in this localhost-only server. Production authentication is unchanged.");
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.close(() => { db.close(); process.exit(0); }));

@@ -7,7 +7,7 @@ const origin = "https://craigmulligan.com";
 function setup(t) {
   const db = openDatabase();
   t.after(() => db.close());
-  async function call(path = "", method = "GET", data, headers = {}) {
+  async function call(path = "", method = "GET", data, headers = {}, ownerId = "user-a") {
     const response = await handleHabitsRequest({
       request: new Request(`${origin}/p/api/habits${path}`, {
         method,
@@ -15,14 +15,19 @@ function setup(t) {
         body: data === undefined ? undefined : JSON.stringify(data),
       }),
       env: { HABITS_DB: db },
+      data: { accessUserId: ownerId },
     });
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     return { status: response.status, data: await response.json() };
   }
-  async function create(overrides = {}) {
-    return call("", "POST", { name: "Read", period: "day", target: 2, date: "2025-01-01", ...overrides });
+  async function create(overrides = {}, ownerId = "user-a") {
+    return call("", "POST", { name: "Read", period: "day", target: 2, date: "2025-01-01", ...overrides }, {}, ownerId);
   }
-  return { db, call, create };
+  const asUser = (ownerId) => ({
+    call: (path, method, data, headers) => call(path, method, data, headers, ownerId),
+    create: (overrides) => create(overrides, ownerId),
+  });
+  return { db, call, create, asUser };
 }
 
 test("creates daily, weekly, and monthly habits", async (t) => {
@@ -81,13 +86,12 @@ test("rejects cross-site and missing-origin writes", async (t) => {
   }
 });
 
-test("rejects invalid event dates and reused IDs for another habit", async (t) => {
+test("rejects invalid event dates and reused IDs for another date", async (t) => {
   const { call, create } = setup(t);
   const first = (await create()).data;
-  const second = (await create()).data;
   const event = { id: crypto.randomUUID(), date: "2025-01-02" };
   await call(`/${first.id}/events`, "POST", event);
-  assert.equal((await call(`/${second.id}/events`, "POST", event)).status, 409);
+  assert.equal((await call(`/${first.id}/events`, "POST", { ...event, date: "2025-01-03" })).status, 409);
   for (const date of ["2024-12-31", "2025-02-30", "9998-12-30"]) {
     assert.equal((await call(`/${first.id}/events`, "POST", { ...event, date })).status, 400);
   }
@@ -101,8 +105,82 @@ test("reports missing habits, unsupported methods, bad JSON, and missing binding
   assert.equal((await call("", "POST", {}, { "Content-Type": "text/plain" })).status, 400);
   assert.equal((await call("", "POST", ["not an object"])).status, 400);
   assert.equal((await call("", "POST", { name: "x".repeat(5000) })).status, 400);
-  const response = await handleHabitsRequest({ request: new Request(`${origin}/p/api/habits`), env: {} });
+  const unauthenticated = await handleHabitsRequest({ request: new Request(`${origin}/p/api/habits`), env: {} });
+  assert.equal(unauthenticated.status, 403);
+  const response = await handleHabitsRequest({ request: new Request(`${origin}/p/api/habits`), env: {}, data: { accessUserId: "user-a" } });
   assert.equal(response.status, 503);
+});
+
+test("each user sees only their own habits and check-ins", async (t) => {
+  const { create, call, asUser } = setup(t);
+  const other = asUser("user-b");
+  const first = (await create()).data;
+  assert.deepEqual((await other.call()).data, { habits: [], entries: [] });
+  const second = (await other.create({ name: "Move" })).data;
+  // Identical event IDs are independent across habits and users.
+  const event = { id: crypto.randomUUID(), date: "2025-01-02" };
+  await call(`/${first.id}/events`, "POST", event);
+  await other.call(`/${second.id}/events`, "POST", event);
+  for (const [client, id] of [[{ call }, first.id], [other, second.id]]) {
+    const result = (await client.call()).data;
+    assert.deepEqual(result.habits.map((habit) => habit.id), [id]);
+    assert.deepEqual(result.entries, [{ habit_id: id, date: event.date, count: 1 }]);
+  }
+  await other.call(`/${second.id}/events`, "DELETE", { date: event.date });
+  assert.equal((await call()).data.entries[0].count, 1);
+  assert.deepEqual((await other.call()).data.entries, []);
+});
+
+test("another user's habit ID cannot be read, checked in, undone, or deleted", async (t) => {
+  const { create, call, asUser } = setup(t);
+  const other = asUser("user-b");
+  const { id } = (await create()).data;
+  const event = { id: crypto.randomUUID(), date: "2025-01-02" };
+  await call(`/${id}/events`, "POST", event);
+  for (const [path, method, body] of [
+    [`/${id}`, "GET"], [`/${id}`, "DELETE"],
+    [`/${id}/events`, "POST", event], [`/${id}/events`, "DELETE", { date: event.date }],
+  ]) {
+    const denied = await other.call(path, method, body);
+    assert.equal(denied.status, 404);
+    const missing = await other.call(path.replace(id, crypto.randomUUID()), method, body);
+    assert.deepEqual(denied, missing);
+  }
+  assert.equal((await call()).data.habits.length, 1);
+  assert.equal((await call()).data.entries[0].count, 1);
+});
+
+test("identity cannot be supplied through headers, query strings, or request bodies", async (t) => {
+  const { create, call, asUser, db } = setup(t);
+  await create();
+  const other = asUser("user-b");
+  const created = await other.create({ owner_id: "user-a", accessUserId: "user-a", sub: "user-a" });
+  const stored = await db.prepare("SELECT owner_id FROM user_habits WHERE id = ?").bind(created.data.id).first();
+  assert.equal(stored.owner_id, "user-b");
+  const result = await other.call("?owner_id=user-a", "GET", undefined, {
+    "Cf-Access-Authenticated-User-Email": "user-a@example.com", "X-User-Id": "user-a",
+  });
+  assert.deepEqual(result.data.habits.map((habit) => habit.id), [created.data.id]);
+  for (const ownerId of [null, "", "   ", 42]) {
+    const unauthenticated = asUser(ownerId);
+    assert.equal((await unauthenticated.call()).status, 403);
+    assert.equal((await unauthenticated.create()).status, 403);
+  }
+  assert.equal((await call()).data.habits.length, 1);
+});
+
+test("deleting an owned habit leaves another user's habits and events unchanged", async (t) => {
+  const { create, call, asUser } = setup(t);
+  const other = asUser("user-b");
+  const first = (await create()).data;
+  const second = (await other.create()).data;
+  const event = { id: crypto.randomUUID(), date: "2025-01-02" };
+  await call(`/${first.id}/events`, "POST", event);
+  await other.call(`/${second.id}/events`, "POST", event);
+  await call(`/${first.id}`, "DELETE");
+  assert.deepEqual((await call()).data, { habits: [], entries: [] });
+  assert.equal((await other.call()).data.habits[0].id, second.id);
+  assert.equal((await other.call()).data.entries[0].count, 1);
 });
 
 test("names are stored as text, not interpreted as SQL", async (t) => {

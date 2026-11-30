@@ -29,8 +29,15 @@ is last. Percentages stop at 100%; extra events do not carry over.
 An unfinished current period does not break the previous streak until that period
 ends. Adding or undoing an event recalculates the statistics from the saved history.
 
-This is a single-user app. All users allowed by the Access policy would share the
-same habits. Keep the policy restricted to your email.
+Each user has private habits and check-ins. The Access middleware verifies the
+login token and passes its `sub` user ID to the API. The API uses that ID for
+ownership checks on every read and write. It does not trust an email, user ID,
+or owner field supplied by the browser. A link to another user's habit does not
+grant access to it.
+
+To allow another person to use the app, add their exact email address to the
+Access application's Allow policy. They start with an empty habit list. There
+is no shared-household view.
 
 ## Local demo
 
@@ -46,7 +53,10 @@ Open `http://localhost:8788/habits`.
 The demo adds sample habits and history only when it creates the local database.
 Changes persist in `.local/habits.sqlite`. To start without sample data, use
 `npm run dev:habits` with a new database, or delete the sample habits in the app.
-Set `HABITS_LOCAL_DB` to use a different local database file.
+Set `HABITS_LOCAL_DB` to use a different local database file. The local server
+uses the fixed user ID `local-demo-user`. Set `HABITS_LOCAL_USER` before starting
+the server to test another identity against the same database. This setting is
+only for local development; it cannot override production authentication.
 
 The local server uses SQLite with the same schema and API code as D1. It is not
 Cloudflare's runtime. It binds only to `127.0.0.1` and does not require login.
@@ -75,6 +85,15 @@ Push to `master` to deploy through the existing Pages Git integration. Pages
 reads the bindings from `wrangler.toml`; do not configure them separately in the
 dashboard. The build command remains `zola build`, with output in `public`.
 Database migrations are not run by the build.
+
+Migration `0002_user_habits.sql` deletes all original shared habits and check-ins.
+It creates new owner-scoped tables with different names so older deployments
+cannot read private data through their old queries. Apply it once, then deploy
+the matching code immediately. The old API will be unavailable between these
+steps. Do not roll back to code that predates this migration.
+
+The local server also tracks and applies migrations once. Its first start after
+this upgrade removes the original shared local demo data.
 
 After deployment, check that login works at `/habits` and that a check-in persists
 after reload. Direct requests to `website-4gi.pages.dev/p/api/habits` must return
