@@ -1,3 +1,6 @@
 public
 node_modules/
 .wrangler/
+.local/
+playwright-report/
+test-results/

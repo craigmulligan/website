@@ -5,3 +5,5 @@ in_search_index = false
 +++
 
 # Craig's apps
+
+- [Habits](/p/habits/)

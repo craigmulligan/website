@@ -55,7 +55,7 @@ test("denies missing tokens on production, Pages, and preview hostnames", async 
     "website-4gi.pages.dev",
     "preview.website-4gi.pages.dev",
   ]) {
-    for (const path of ["/p", "/p/", "/p/habits/"]) {
+    for (const path of ["/p", "/p/", "/p/habits/", "/p/habits/app.js", "/p/api/habits"]) {
       await assertDenied(undefined, `https://${host}${path}`);
     }
   }

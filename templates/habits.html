@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Habits · Craig’s apps</title>
+  <link rel="stylesheet" href="/p/habits/app.css">
+  <script type="module" src="/p/habits/app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div><a class="back" href="/p/">← Craig’s apps</a><h1>Habits</h1></div>
+      <span id="today-label" class="muted"></span>
+    </header>
+    <noscript>This app needs JavaScript.</noscript>
+    <p id="status" role="status" aria-live="polite">Loading habits…</p>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="overview" class="banner" aria-labelledby="overview-title" hidden>
+      <div class="section-heading"><h2 id="overview-title">This period</h2><a id="open-form" href="#new-habit">+ New habit</a></div>
+      <p id="empty" class="muted" hidden>No habits yet. Start with one small thing.</p>
+      <div id="habit-list"></div>
+    </section>
+
+    <section id="history" aria-labelledby="history-title" hidden>
+      <div class="section-heading">
+        <div><h2 id="history-title"></h2><p id="streak" class="muted"></p></div>
+        <button id="delete-habit" class="quiet danger" type="button">Delete habit</button>
+      </div>
+      <dl class="streak-stats" aria-label="Streak statistics">
+        <div><dt>Current streak</dt><dd id="current-streak"></dd></div>
+        <div><dt>Best streak</dt><dd id="best-streak"></dd></div>
+        <div><dt id="completed-periods-label">100% periods</dt><dd id="completed-periods"></dd></div>
+      </dl>
+      <p id="weekly-summary" class="muted" hidden></p>
+      <p id="recent-periods-label" class="muted"></p>
+      <ol id="period-history" class="period-history" aria-labelledby="recent-periods-label"></ol>
+      <p class="muted streak-note">A streak continues while the current period is still in progress.</p>
+      <div class="calendar-heading">
+        <button id="previous-month" type="button" aria-label="Previous month">←</button>
+        <h3 id="month-label"></h3>
+        <button id="next-month" type="button" aria-label="Next month">→</button>
+      </div>
+      <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="calendar" class="calendar" role="group" aria-label="Check-in calendar"></div>
+      <p class="legend muted">Filled: check-ins · Green outline: period target met</p>
+      <div class="day-editor">
+        <div><strong id="selected-date"></strong><div id="day-count" class="muted"></div></div>
+        <div class="actions"><button id="undo-day" type="button">Undo one</button><button id="check-in-day" class="primary" type="button">+ Check in</button></div>
+      </div>
+      <p id="period-detail" class="muted"></p>
+    </section>
+
+    <details id="new-habit">
+      <summary>New habit</summary>
+      <form id="habit-form">
+        <label class="name-field">Habit<input name="name" required maxlength="80" placeholder="Read, run, call a friend…" autocomplete="off"></label>
+        <label>Times<input name="target" type="number" min="1" max="100" step="1" value="1" required inputmode="numeric"></label>
+        <label>Per<select name="period"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
+        <button class="primary" type="submit">Add habit</button>
+      </form>
+    </details>
+    <footer>Weeks start on Monday. Check-ins use your device’s local date.</footer>
+  </main>
+</body>
+</html>

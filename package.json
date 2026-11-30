@@ -3,9 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "make build && playwright test",
+    "dev:habits": "make build && node scripts/dev-habits.js",
+    "demo:habits": "make build && node scripts/dev-habits.js --seed"
   },
   "dependencies": {
     "jose": "^6.2.18"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
   }
 }

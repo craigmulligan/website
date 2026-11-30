@@ -1,5 +1,7 @@
 # Protected apps
 
+See [Habit tracker](habits.md) for local demo and D1 setup instructions.
+
 Cloudflare Access controls sign-in at `craigmulligan.com/p` and its child paths.
 `functions/p/_middleware.js` verifies the Access token before it serves a protected
 page. It checks the signature, issuer, application audience, and expiration.
@@ -12,7 +14,7 @@ Do not put passwords, API tokens, or other secrets in static pages.
 ## Deployment
 
 1. Keep the Access application and its email Allow policy enabled.
-2. In **Workers & Pages → website → Settings → Runtime → Fail open / closed**,
+2. In **Workers & Pages → craigmulligan-dot-com → Settings → Runtime → Fail open / closed**,
    select **Fail closed**, if this setting is available on your plan. Otherwise,
    Cloudflare can serve static files without the authentication check when the
    daily Functions request allowance is exhausted.

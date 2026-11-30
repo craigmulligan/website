@@ -1,0 +1,100 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fffff8;
+  --text: #222820;
+  --muted: #65705f;
+  --line: #dce1d5;
+  --panel: #f1f4e9;
+  --green: #426b36;
+  --fill: #dceacb;
+  --danger: #a2342e;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 780px; margin: 40px auto; padding: 0 20px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 2rem; letter-spacing: -.04em; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 1rem; font-weight: 500; }
+a { color: inherit; text-underline-offset: 3px; }
+button, input, select { font: inherit; }
+button, input, select, summary { min-height: 44px; }
+button { border: 1px solid var(--line); border-radius: 7px; padding: 8px 13px; background: var(--bg); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--green); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.primary { background: var(--green); color: white; border-color: var(--green); }
+.quiet { background: transparent; border-color: transparent; }
+.danger { color: var(--danger); font-size: .85rem; }
+.muted, footer, .back { color: var(--muted); font-size: .85rem; }
+.page-header, .section-heading, .calendar-heading, .day-editor, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page-header { margin-bottom: 24px; }
+.back { display: inline-block; margin-bottom: 8px; }
+.banner { padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.section-heading { margin-bottom: 16px; }
+.section-heading a { font-size: .85rem; }
+.habit-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.habit-row:last-child { padding-bottom: 0; }
+.habit-info { flex: 1; min-width: 0; }
+.habit-name { display: block; font-weight: 600; border: 0; padding: 0; min-height: 32px; text-align: left; text-decoration: none; background: transparent; overflow-wrap: anywhere; }
+.habit-name[aria-current="true"] { color: var(--green); text-decoration: underline; text-underline-offset: 4px; }
+.habit-progress { font-size: .85rem; color: var(--muted); }
+.remaining { color: var(--green); font-weight: 600; }
+.habit-check { white-space: nowrap; }
+#history { margin: 32px 0; }
+#history-title { overflow-wrap: anywhere; }
+#streak { margin-top: 4px; }
+.streak-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.streak-stats dt { color: var(--muted); font-size: .8rem; }
+.streak-stats dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 600; color: var(--green); }
+.period-history { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; list-style: none; padding: 0; margin: 10px 0; }
+.period-history li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 6px; font-size: .65rem; color: var(--muted); }
+.period-history strong { font-size: .85rem; color: var(--text); }
+.period-history .complete { background: var(--fill); border-color: var(--green); }
+.period-history .complete strong { color: var(--green); }
+.period-history .current { border-style: dashed; border-color: var(--text); }
+.period-state { font-size: .65rem; text-align: center; }
+#weekly-summary { margin-bottom: 10px; }
+.streak-note { font-size: .75rem; }
+.calendar-heading { margin: 20px 0 14px; }
+.weekdays, .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.weekdays { text-align: center; color: var(--muted); font-size: .75rem; margin-bottom: 7px; }
+.calendar button { min-width: 0; height: 66px; padding: 5px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .9rem; }
+.calendar button.has-events { background: var(--fill); }
+.calendar button.period-complete { border: 2px solid var(--green); }
+.calendar button[aria-current="date"] { font-weight: 800; text-decoration: underline; }
+.calendar button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+.calendar .event-count { font-size: .7rem; line-height: 1; color: var(--green); min-height: 12px; }
+.legend { margin: 12px 0 20px; font-size: .75rem; }
+.day-editor { padding-top: 18px; border-top: 1px solid var(--line); }
+#period-detail { margin-top: 10px; }
+#error { color: var(--danger); border: 1px solid currentColor; padding: 12px; border-radius: 7px; margin-bottom: 20px; }
+#status:not(:empty) { margin: 0 0 16px; color: var(--muted); font-size: .85rem; }
+details { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 16px; }
+summary { cursor: pointer; font-weight: 500; }
+form { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px auto; align-items: end; gap: 12px; margin-top: 12px; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; }
+input, select { width: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); padding: 9px; }
+footer { margin-top: 32px; font-size: .75rem; }
+@media (max-width: 540px) {
+  main { margin: 22px auto; padding: 0 14px; }
+  .banner { padding: 16px; }
+  .page-header { align-items: end; }
+  .calendar button { height: 52px; }
+  .period-history { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .streak-stats dd { font-size: 1.05rem; }
+  .day-editor { flex-wrap: wrap; }
+  form { grid-template-columns: 1fr 1fr; }
+  .name-field { grid-column: 1 / -1; }
+  form button { grid-column: 1 / -1; }
+  .habit-row { gap: 8px; }
+  .habit-check { padding: 8px 10px; }
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171a16; --text: #e6e9e1; --muted: #a5af9e; --line: #384132; --panel: #20271b; --green: #79a565; --fill: #32482b; --danger: #f4958c; }
+  .primary { color: #10180c; }
+}
