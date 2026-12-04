@@ -1,4 +1,4 @@
-import { localToday, monthDays, periodCount, periodStart, shiftDay, shiftPeriod, streakStats, weeklyCompletion } from "./model.js";
+import { isScheduledDay, localToday, monthDays, periodCount, periodStart, shiftDay, shiftPeriod, streakStats, weeklyCompletion } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 const api = "/p/api/habits";
@@ -24,6 +24,9 @@ function formatDate(date, options = { month: "short", day: "numeric" }) {
 function habitEntries(id) { return entries.filter((entry) => entry.habit_id === id); }
 function dayCount(id, date) { return entries.find((entry) => entry.habit_id === id && entry.date === date)?.count ?? 0; }
 function currentHabit() { return habits.find((habit) => habit.id === selectedId); }
+function scheduleLabel(habit) {
+  return { weekdays: "Weekdays only", weekends: "Weekends only" }[habit.schedule] ?? "Every day";
+}
 
 function habitUrl(id) {
   const url = new URL(window.location.href);
@@ -113,6 +116,7 @@ function render() {
   for (const habit of habits) {
     const count = periodCount(habitEntries(habit.id), today, habit.period);
     const remaining = Math.max(0, habit.target - count);
+    const scheduled = isScheduledDay(habit, today);
     const row = element("div", undefined, "habit-row");
     const info = element("div", undefined, "habit-info");
     const name = element("a", habit.name, "habit-name");
@@ -128,14 +132,20 @@ function render() {
       render();
     });
     const progress = element("div", undefined, "habit-progress");
-    progress.append(element("span", remaining ? `${remaining} left` : "Target met", "remaining"));
-    progress.append(document.createTextNode(` · ${count}/${habit.target} ${habit.period === "day" ? "today" : `this ${habit.period}`}`));
+    if (scheduled) {
+      progress.append(element("span", remaining ? `${remaining} left` : "Target met", "remaining"));
+      progress.append(document.createTextNode(` · ${count}/${habit.target} ${habit.period === "day" ? "today" : `this ${habit.period}`}`));
+    } else {
+      progress.append(element("span", "Rest day", "remaining"));
+    }
+    if (habit.schedule && habit.schedule !== "everyday") progress.append(document.createTextNode(` · ${scheduleLabel(habit)}`));
     const todayCount = dayCount(habit.id, today);
     if (habit.period !== "day" && todayCount) progress.append(document.createTextNode(` · ${todayCount} today`));
     info.append(name, progress);
     const check = element("button", "+ Check in", "habit-check");
     check.id = `check-${habit.id}`;
     check.type = "button";
+    check.disabled = busy || !scheduled;
     check.setAttribute("aria-label", `Check in: ${habit.name}`);
     check.addEventListener("click", () => checkIn(habit.id, localToday()));
     row.append(info, check);
@@ -147,8 +157,8 @@ function render() {
   if (habit) renderCalendar(habit, today);
   if (loaded && habits.length === 0) $("new-habit").open = true;
   document.querySelectorAll("button").forEach((node) => {
-    // Preserve date-navigation and undo restrictions set by renderCalendar.
-    if (!node.closest("#history")) node.disabled = busy;
+    // Preserve schedule, date-navigation, and undo restrictions.
+    if (!node.closest("#history") && !node.classList.contains("habit-check")) node.disabled = busy;
   });
   if (focusedId) $(focusedId)?.focus({ preventScroll: true });
 }
@@ -158,18 +168,20 @@ function renderCalendar(habit, today) {
   const stats = streakStats(habit, history, today);
   const units = (count) => `${count} ${habit.period}${count === 1 ? "" : "s"}`;
   $("history-title").textContent = habit.name;
-  $("streak").textContent = `${habit.target} per ${habit.period} · 100% means the target is met`;
+  $("streak").textContent = `${habit.target} per ${habit.period}${habit.period === "day" ? ` · ${scheduleLabel(habit)}` : ""} · 100% means the target is met`;
   $("current-streak").textContent = units(stats.current);
   $("best-streak").textContent = units(stats.best);
   $("completed-periods").textContent = units(stats.completed);
   const daily = habit.period === "day";
   const summaryPeriod = daily ? "week" : habit.period;
-  const summaries = daily ? weeklyCompletion(stats.periods) : stats.periods.map((period) => ({ ...period, total: habit.target }));
+  const summaries = daily ? weeklyCompletion(stats.periods, today) : stats.periods.map((period) => ({ ...period, total: habit.target }));
   $("completed-periods-label").textContent = daily ? "Days at 100%" : "100% periods";
   $("weekly-summary").hidden = !daily;
-  if (daily && summaries.length) {
-    const week = summaries.at(-1);
-    $("weekly-summary").textContent = `This week: ${week.count}/${week.total} days completed · ${week.percent}% so far · In progress`;
+  if (daily) {
+    const week = summaries.find((period) => period.isCurrent);
+    $("weekly-summary").textContent = week
+      ? `This week: ${week.count}/${week.total} days completed · ${week.percent}% so far · In progress`
+      : "This week: No scheduled days yet.";
   }
   const recent = summaries.slice(-12);
   $("recent-periods-label").textContent = `Last ${recent.length} ${summaryPeriod}${recent.length === 1 ? "" : "s"} · oldest to newest`;
@@ -197,16 +209,17 @@ function renderCalendar(habit, today) {
   for (const date of monthDays(month)) {
     if (!date) { $("calendar").append(element("span")); continue; }
     const events = dayCount(habit.id, date);
-    const completed = periodCount(history, date, habit.period) >= habit.target;
+    const scheduled = isScheduledDay(habit, date);
+    const completed = scheduled && periodCount(history, date, habit.period) >= habit.target;
     const button = element("button");
     button.type = "button";
     button.id = `date-${date}`;
     button.append(element("span", Number(date.slice(-2))));
-    button.append(element("span", events ? `${events} ✓` : "", "event-count"));
+    button.append(element("span", !scheduled ? "Rest" : events ? `${events} ✓` : "", "event-count"));
     button.classList.toggle("has-events", events > 0);
     button.classList.toggle("period-complete", completed && date <= today && date >= habit.created_on);
-    button.disabled = busy || date > today || date < habit.created_on;
-    button.setAttribute("aria-label", `${formatDate(date, { dateStyle: "full" })}: ${events} check-ins${completed ? ", period target met" : ""}`);
+    button.disabled = busy || !scheduled || date > today || date < habit.created_on;
+    button.setAttribute("aria-label", `${formatDate(date, { dateStyle: "full" })}: ${scheduled ? `${events} check-ins` : "Rest day"}${completed ? ", period target met" : ""}`);
     button.setAttribute("aria-pressed", String(date === selectedDate));
     if (date === today) button.setAttribute("aria-current", "date");
     button.addEventListener("click", () => { selectedDate = date; render(); });
@@ -216,11 +229,13 @@ function renderCalendar(habit, today) {
   $("selected-date").textContent = selectedDate === today ? "Today" : formatDate(selectedDate, { weekday: "short", month: "short", day: "numeric" });
   $("day-count").textContent = `${events} check-in${events === 1 ? "" : "s"}`;
   $("undo-day").disabled = busy || events === 0;
-  $("check-in-day").disabled = busy || selectedDate > today || selectedDate < habit.created_on;
+  $("check-in-day").disabled = busy || !isScheduledDay(habit, selectedDate) || selectedDate > today || selectedDate < habit.created_on;
   const start = periodStart(selectedDate, habit.period);
   const end = shiftDay(shiftPeriod(start, habit.period, 1), -1);
   const range = habit.period === "day" ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`;
-  $("period-detail").textContent = `${range}: ${periodCount(history, selectedDate, habit.period)} of ${habit.target} complete.`;
+  $("period-detail").textContent = isScheduledDay(habit, selectedDate)
+    ? `${range}: ${periodCount(history, selectedDate, habit.period)} of ${habit.target} complete.`
+    : `${range}: Rest day · ${scheduleLabel(habit)}.`;
 }
 
 function changeMonth(amount) {
@@ -245,6 +260,10 @@ $("open-form").addEventListener("click", (event) => {
   $("new-habit").open = true;
   $("habit-form").elements.name.focus();
 });
+$("habit-form").elements.period.addEventListener("change", (event) => {
+  $("schedule-field").hidden = event.target.value !== "day";
+  if (event.target.value !== "day") $("habit-form").elements.schedule.value = "everyday";
+});
 $("habit-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -252,9 +271,11 @@ $("habit-form").addEventListener("submit", (event) => {
   mutate(async () => {
     const habit = await request("", "POST", {
       name: data.get("name"), period: data.get("period"), target: Number(data.get("target")), date: localToday(),
+      schedule: data.get("schedule"),
     });
     selectHabit(habit.id);
     form.reset();
+    $("schedule-field").hidden = false;
     $("new-habit").open = false;
   }, "Habit added.");
 });

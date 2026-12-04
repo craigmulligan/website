@@ -76,7 +76,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #status:not(:empty) { margin: 0 0 16px; color: var(--muted); font-size: .85rem; }
 details { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 16px; }
 summary { cursor: pointer; font-weight: 500; }
-form { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px auto; align-items: end; gap: 12px; margin-top: 12px; }
+form { display: grid; grid-template-columns: minmax(0, 1fr) 70px 100px 155px auto; align-items: end; gap: 12px; margin-top: 12px; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; }
 input, select { width: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); padding: 9px; }
 footer { margin-top: 32px; font-size: .75rem; }
@@ -89,7 +89,7 @@ footer { margin-top: 32px; font-size: .75rem; }
   .streak-stats dd { font-size: 1.05rem; }
   .day-editor { flex-wrap: wrap; }
   form { grid-template-columns: 1fr 1fr; }
-  .name-field { grid-column: 1 / -1; }
+  .name-field, .schedule-field { grid-column: 1 / -1; }
   form button { grid-column: 1 / -1; }
   .habit-row { gap: 8px; }
   .habit-check { padding: 8px 10px; }

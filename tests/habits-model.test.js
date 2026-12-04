@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDate, localToday, monthDays, periodCount, periodStart, shiftDay, shiftPeriod, streak, streakStats, weeklyCompletion } from "../static/p/habits/model.js";
+import { isScheduledDay, isDate, localToday, monthDays, periodCount, periodStart, shiftDay, shiftPeriod, streak, streakStats, weeklyCompletion } from "../static/p/habits/model.js";
 
 test("validates actual dates, including leap years", () => {
   assert.equal(isDate("2024-02-29"), true);
@@ -150,6 +150,53 @@ test("seven successful days make a full week and undo changes its percentage", (
   assert.equal(after[0].percent, 85);
   assert.equal(after[0].count, 6);
   assert.equal(after[0].complete, false);
+});
+
+test("weekday and weekend schedules use calendar days across year boundaries", () => {
+  for (const [date, weekend] of [["2024-12-30", false], ["2024-12-31", false], ["2025-01-01", false], ["2025-01-02", false], ["2025-01-03", false], ["2025-01-04", true], ["2025-01-05", true]]) {
+    assert.equal(isScheduledDay({ period: "day", schedule: "weekdays" }, date), !weekend);
+    assert.equal(isScheduledDay({ period: "day", schedule: "weekends" }, date), weekend);
+    assert.equal(isScheduledDay({ period: "day" }, date), true);
+  }
+});
+
+test("weekday streaks skip weekends but break on missed scheduled days", () => {
+  const habit = { period: "day", schedule: "weekdays", target: 2, created_on: "2025-01-03" };
+  const entries = [{ date: "2025-01-03", count: 2 }, { date: "2025-01-04", count: 100 }];
+  const weekend = streakStats(habit, entries, "2025-01-05");
+  assert.equal(weekend.current, 1);
+  assert.equal(weekend.completed, 1);
+  assert.equal(weekend.periods.length, 1);
+  assert.equal(weeklyCompletion(weekend.periods, "2025-01-05")[0].isCurrent, true);
+  assert.equal(streak(habit, entries, "2025-01-06"), 1);
+  assert.equal(streak(habit, entries, "2025-01-07"), 0);
+  entries.push({ date: "2025-01-06", count: 2 });
+  assert.equal(streak(habit, entries, "2025-01-07"), 2);
+  entries[0].count = 1;
+  assert.equal(streak(habit, entries, "2025-01-07"), 1);
+});
+
+test("weekend streaks skip weekdays, including when created on a rest day", () => {
+  const habit = { period: "day", schedule: "weekends", target: 1, created_on: "2025-01-01" };
+  assert.deepEqual(streakStats(habit, [], "2025-01-03").periods, []);
+  const entries = ["2025-01-04", "2025-01-05"].map((date) => ({ date, count: 1 }));
+  assert.equal(streak(habit, entries, "2025-01-10"), 2);
+  assert.equal(streak(habit, entries, "2025-01-11"), 2);
+  assert.equal(streak(habit, entries, "2025-01-12"), 0);
+  const weeks = weeklyCompletion(streakStats(habit, entries, "2025-01-10").periods, "2025-01-10");
+  assert.deepEqual(weeks, [{ start: "2024-12-30", count: 2, total: 2, isCurrent: false, complete: true, percent: 100 }]);
+});
+
+test("scheduled weekly percentages exclude rest days and do not spread extra events", () => {
+  for (const [schedule, total, first] of [["weekdays", 5, "2025-01-06"], ["weekends", 2, "2025-01-11"]]) {
+    const habit = { period: "day", schedule, target: 2, created_on: "2025-01-06" };
+    const stats = streakStats(habit, [{ date: first, count: 20 }], "2025-01-12");
+    const week = weeklyCompletion(stats.periods, "2025-01-12")[0];
+    assert.equal(week.total, total);
+    assert.equal(week.count, 1);
+    assert.equal(week.percent, Math.floor(100 / total));
+    assert.equal(week.isCurrent, true);
+  }
 });
 
 test("calendar starts Monday and has the correct number of days", () => {

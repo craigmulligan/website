@@ -6,6 +6,9 @@ The API is at `/p/api/habits`. Both the app and API use the Access middleware.
 ## Use
 
 - Create a habit with a name, target count, and day, week, or month period.
+- For daily habits, select **Every day**, **Weekdays only** (Monday–Friday), or
+  **Weekends only** (Saturday–Sunday). The target applies to each scheduled day.
+  Check-ins are not permitted on rest days.
 - Select **Check in** to add one event for today. Multiple events per day are allowed.
 - Select a habit name to see its calendar and streak. Its ID appears in the URL
   as `/p/habits/?habit=<id>`. Copy that URL or the habit's link to open it later.
@@ -19,7 +22,8 @@ Weeks start on Monday. Months start on the first day. These are not rolling peri
 Dates use the device's local calendar date and are stored without a time zone.
 A streak counts consecutive periods in which the target was met. The summary
 shows the current streak, best streak, and total number of periods at 100%.
-For daily habits, streaks still count consecutive days. The recent history shows
+For daily habits, streaks count consecutive scheduled days. Rest days do not
+break a streak and are excluded from completion percentages. The recent history shows
 up to 12 weekly summaries instead. Each week shows the number of days that met
 the daily target, such as 7/7 days and 100%. Extra events on one day cannot cover
 another day. The current week is marked **In progress**. Its percentage includes
@@ -91,6 +95,10 @@ It creates new owner-scoped tables with different names so older deployments
 cannot read private data through their old queries. Apply it once, then deploy
 the matching code immediately. The old API will be unavailable between these
 steps. Do not roll back to code that predates this migration.
+
+Migration `0003_habit_schedules.sql` adds weekday and weekend schedules. It keeps
+all existing habits and check-ins. Existing habits use the **Every day** schedule.
+Apply this migration to production and preview before deployment of the new API.
 
 The local server also tracks and applies migrations once. Its first start after
 this upgrade removes the original shared local demo data.

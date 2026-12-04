@@ -129,6 +129,64 @@ test("habit links restore selection, support browser history, and recover from d
   await expect(page).toHaveURL(`${origin}/p/habits/?habit=${moveId}`);
 });
 
+test("create weekday and weekend habits, retain schedules after reload, and reset the form", async ({ page }) => {
+  await page.clock.install({ time: new Date(2025, 0, 12, 12) }); // Sunday
+  await page.goto("/habits");
+  for (const [schedule, name] of [["weekdays", "Work reading"], ["weekends", "Long walk"]]) {
+    await page.locator("#open-form").click();
+    await page.getByLabel("Habit", { exact: true }).fill(name);
+    await page.getByLabel("Days", { exact: true }).selectOption(schedule);
+    await page.getByRole("button", { name: "Add habit", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Habit added.");
+    await page.reload();
+    const check = page.getByRole("button", { name: `Check in: ${name}`, exact: true });
+    if (schedule === "weekdays") {
+      await expect(check).toBeDisabled();
+      await expect(page.locator("#check-in-day")).toBeDisabled();
+      await expect(page.locator("#period-detail")).toContainText("Rest day · Weekdays only");
+      await expect(page.locator("#weekly-summary")).toHaveText("This week: No scheduled days yet.");
+    } else {
+      await check.click();
+      await expect(page.locator("#day-count")).toHaveText("1 check-in");
+      await expect(page.locator("#streak")).toContainText("Weekends only");
+      await expect(page.getByRole("button", { name: "Check in: Work reading", exact: true })).toBeDisabled();
+      await page.locator("#undo-day").click();
+      await expect(page.locator("#day-count")).toHaveText("0 check-ins");
+    }
+  }
+  await page.locator("#open-form").click();
+  await page.getByLabel("Days", { exact: true }).selectOption("weekends");
+  await page.getByRole("combobox", { name: "Per", exact: true }).selectOption("week");
+  await expect(page.getByLabel("Days", { exact: true })).toBeHidden();
+  await page.getByLabel("Habit", { exact: true }).fill("Weekly exercise");
+  await page.getByRole("button", { name: "Add habit", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Habit added.");
+  await page.locator("#open-form").click();
+  await expect(page.getByLabel("Days", { exact: true })).toHaveValue("everyday");
+  await expect(page.getByLabel("Days", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+for (const [schedule, first, rest, total] of [["weekdays", "2025-01-06", "2025-01-11", 5], ["weekends", "2025-01-11", "2025-01-06", 2]]) {
+  test(`${schedule} history excludes rest days and supports past check-ins`, async ({ page, request }) => {
+    await page.clock.install({ time: new Date(2025, 0, 12, 12) });
+    const response = await request.post("/p/api/habits", { headers, data: {
+      name: "Scheduled habit", period: "day", target: 1, schedule, date: "2025-01-06",
+    } });
+    const { id } = await response.json();
+    await page.goto(`/p/habits/?habit=${id}`);
+    await expect(page.locator(`#date-${rest}`)).toBeDisabled();
+    await expect(page.locator(`#date-${rest}`)).toHaveAccessibleName(/Rest day/);
+    await page.locator(`#date-${first}`).click();
+    await page.locator("#check-in-day").click();
+    await expect(page.locator("#weekly-summary")).toContainText(`1/${total} days completed`);
+    await expect(page.locator("#period-history .current")).toContainText(`1/${total} days`);
+    await page.locator("#undo-day").click();
+    await expect(page.locator("#weekly-summary")).toContainText(`0/${total} days completed`);
+  });
+}
+
 test("habit names are rendered as text and API failures are visible", async ({ page, request }) => {
   const name = "<img src=x onerror=alert(1)>";
   await request.post("/p/api/habits", { headers, data: { name, period: "day", target: 1, date: localToday() } });

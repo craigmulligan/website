@@ -39,6 +39,26 @@ test("creates daily, weekly, and monthly habits", async (t) => {
   const result = await call();
   assert.equal(result.data.habits.length, 3);
   assert.ok(result.data.habits.every((habit) => habit.name === habit.name.trim()));
+  assert.ok(result.data.habits.every((habit) => habit.schedule === "everyday"));
+});
+
+test("scheduled habits persist and accept check-ins only on scheduled dates", async (t) => {
+  const { call, create } = setup(t);
+  for (const [schedule, allowed, rest] of [["weekdays", "2025-01-03", "2025-01-04"], ["weekends", "2025-01-05", "2025-01-06"]]) {
+    const created = await create({ schedule });
+    assert.equal(created.status, 201);
+    const id = created.data.id;
+    const path = `/${id}/events`;
+    assert.equal((await call(path, "POST", { id: crypto.randomUUID(), date: rest })).status, 400);
+    const event = { id: crypto.randomUUID(), date: allowed };
+    assert.equal((await call(path, "POST", event)).status, 201);
+    assert.equal((await call(path, "POST", event)).status, 201);
+    const data = (await call()).data;
+    assert.equal(data.habits.find((habit) => habit.id === id).schedule, schedule);
+    assert.deepEqual(data.entries.filter((entry) => entry.habit_id === id), [{ habit_id: id, date: allowed, count: 1 }]);
+    assert.equal((await call(path, "DELETE", { date: allowed })).status, 200);
+    assert.deepEqual((await call()).data.entries, []);
+  }
 });
 
 test("check-ins accumulate, duplicate event IDs are idempotent, and undo removes one", async (t) => {
@@ -75,6 +95,8 @@ test("rejects invalid names, periods, targets, and calendar dates", async (t) =>
     { name: " " }, { name: "x".repeat(81) }, { name: 1 },
     { period: "year" }, { target: 0 }, { target: 101 }, { target: 1.5 }, { target: "2" },
     { date: "2025-02-30" }, { date: "yesterday" },
+    { schedule: "monday" }, { schedule: null }, { schedule: 1 },
+    { period: "week", schedule: "weekdays" }, { period: "month", schedule: "weekends" },
   ]) assert.equal((await create(values)).status, 400, JSON.stringify(values));
 });
 

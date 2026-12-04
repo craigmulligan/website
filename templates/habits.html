@@ -59,10 +59,11 @@
         <label class="name-field">Habit<input name="name" required maxlength="80" placeholder="Read, run, call a friend…" autocomplete="off"></label>
         <label>Times<input name="target" type="number" min="1" max="100" step="1" value="1" required inputmode="numeric"></label>
         <label>Per<select name="period"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
+        <label id="schedule-field" class="schedule-field"><span id="schedule-label">Days</span><select name="schedule" aria-labelledby="schedule-label"><option value="everyday">Every day</option><option value="weekdays">Weekdays only</option><option value="weekends">Weekends only</option></select></label>
         <button class="primary" type="submit">Add habit</button>
       </form>
     </details>
-    <footer>Weeks start on Monday. Check-ins use your device’s local date.</footer>
+    <footer>Weeks start on Monday. Weekdays are Monday–Friday. Weekends are Saturday–Sunday. Check-ins use your device’s local date.</footer>
   </main>
 </body>
 </html>

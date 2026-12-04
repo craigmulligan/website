@@ -38,10 +38,17 @@ export function periodCount(entries, date, period) {
   return entries.reduce((sum, entry) => sum + (entry.date >= start && entry.date < end ? entry.count : 0), 0);
 }
 
+export function isScheduledDay(habit, date) {
+  if (habit.period !== "day" || !habit.schedule || habit.schedule === "everyday") return true;
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const weekend = day === 0 || day === 6;
+  return habit.schedule === "weekends" ? weekend : !weekend;
+}
+
 export function streakStats(habit, entries, today) {
   const totals = new Map();
   for (const entry of entries) {
-    if (entry.date < habit.created_on || entry.date > today) continue;
+    if (entry.date < habit.created_on || entry.date > today || !isScheduledDay(habit, entry.date)) continue;
     const start = periodStart(entry.date, habit.period);
     totals.set(start, (totals.get(start) ?? 0) + entry.count);
   }
@@ -52,6 +59,7 @@ export function streakStats(habit, entries, today) {
   let best = 0;
   let completed = 0;
   for (let start = periodStart(habit.created_on, habit.period); start <= currentStart; start = shiftPeriod(start, habit.period, 1)) {
+    if (!isScheduledDay(habit, start)) continue;
     const count = totals.get(start) ?? 0;
     const complete = count >= habit.target;
     const isCurrent = start === currentStart;
@@ -69,15 +77,15 @@ export function streakStats(habit, entries, today) {
 }
 
 // Summarize daily targets by week without letting extra events cover missed days.
-// Daily periods already exclude dates before creation and after today.
-export function weeklyCompletion(dailyPeriods) {
+// Daily periods exclude rest days, dates before creation, and dates after today.
+export function weeklyCompletion(dailyPeriods, today) {
   const weeks = new Map();
   for (const day of dailyPeriods) {
     const start = periodStart(day.start, "week");
     const week = weeks.get(start) ?? { start, count: 0, total: 0, isCurrent: false };
     week.total++;
     if (day.complete) week.count++;
-    week.isCurrent ||= day.isCurrent;
+    week.isCurrent ||= today ? start === periodStart(today, "week") : day.isCurrent;
     weeks.set(start, week);
   }
   return [...weeks.values()].map((week) => ({

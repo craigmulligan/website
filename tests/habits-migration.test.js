@@ -33,5 +33,28 @@ test("migration removes shared data and legacy tables, then preserves private da
   db = openDatabase(path);
   assert.equal((await db.prepare("SELECT owner_id FROM user_habits WHERE id = 'new'").first()).owner_id, "user-a");
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM user_habit_events").first()).count, 1);
-  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM local_migrations").first()).count, 2);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM local_migrations").first()).count, 3);
+});
+
+test("schedule migration preserves existing habits and check-ins", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0001_habits.sql", "0002_user_habits.sql"]) {
+      db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
+    }
+    for (const period of ["day", "week", "month"]) {
+      db.prepare("INSERT INTO user_habits (id, owner_id, name, period, target, created_on) VALUES (?, 'user-a', 'Read', ?, 2, '2025-01-01')").run(period, period);
+      db.prepare("INSERT INTO user_habit_events (id, habit_id, date) VALUES ('event', ?, '2025-01-02')").run(period);
+    }
+    db.exec(readFileSync(new URL("../migrations/0003_habit_schedules.sql", import.meta.url), "utf8"));
+    const habits = db.prepare("SELECT * FROM user_habits").all();
+    assert.equal(habits.length, 3);
+    assert.ok(habits.every((habit) => habit.schedule === "everyday" && habit.target === 2 && habit.owner_id === "user-a"));
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM user_habit_events").get().count, 3);
+    assert.throws(() => db.exec("UPDATE user_habits SET schedule = 'weekdays' WHERE period = 'week'"), /CHECK/);
+    assert.throws(() => db.exec("UPDATE user_habits SET schedule = 'invalid' WHERE period = 'day'"), /CHECK/);
+  } finally {
+    db.close();
+  }
 });
